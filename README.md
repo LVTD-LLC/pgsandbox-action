@@ -41,6 +41,32 @@ jobs:
 
 `migrate`, `seed` and `test` are ordinary shell commands. They and every later step in the job get `DATABASE_URL` and the standard `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` and `PGSSLMODE` variables. The database role can create further databases, which the Django and sqlx test runners need.
 
+## Examples by stack
+
+Only the `migrate` line changes. Install your tools in earlier steps as usual.
+
+```yaml
+# Django
+migrate: python manage.py migrate --noinput
+
+# Rails
+migrate: bin/rails db:migrate
+
+# sqlx (Rust)
+migrate: sqlx migrate run
+
+# Prisma
+migrate: npx prisma migrate deploy
+
+# Alembic
+migrate: alembic upgrade head
+
+# Plain SQL files, applied in name order
+migrate: for f in migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+```
+
+Tools that record applied migrations (all of the above except plain files) apply only what the pull request adds, because the template already holds the default branch's migrations. With plain SQL files, set `fresh: true` so every run starts empty.
+
 ## The report
 
 On a pull request the action posts one comment and updates it on every push:
