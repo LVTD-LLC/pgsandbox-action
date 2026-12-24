@@ -130,3 +130,11 @@ test('template names and labels are always valid for the service', () => {
   assert.match(branch, /^[A-Za-z0-9 ._/#:@-]{1,80}$/);
   assert.ok(branch.endsWith(' 9.1'));
 });
+
+test('a migration tool recording its own work is not a data change', () => {
+  const old = schema([table('_sqlx_migrations', 33, [column('version', 'bigint', false)]), table('django_migrations', 10, [column('id', 'bigint', false)])]);
+  const now = structuredClone(old);
+  now.tables[0].rows = 34;
+  now.tables[1].rows = 12;
+  assert.deepEqual(diff(old, now), { changes: [], warnings: [], dataChanges: [] });
+});

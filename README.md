@@ -148,7 +148,7 @@ The next run of the same job on that pull request deletes the kept database befo
 
 - An account runs three databases at a time and keeps five templates. Add a `concurrency` group to the job if many pull requests run at once; the action waits `wait-minutes` for a free slot.
 - A database has 320 MiB of storage and 20 connections.
-- The database runs in PGSandbox's data centre, so each query pays a network round trip from the runner. Migration checks and integration tests are fine; a suite of thousands of small queries will be slower than a Postgres service container on the runner.
+- The database runs in PGSandbox's data centre, so each query pays a network round trip from the runner. Migration checks and integration tests are fine; a suite of thousands of small queries will be slower than a Postgres service container on the runner. As a reference from one of our own repositories on a GitHub-hosted runner: applying 33 sqlx migrations to an empty database took 27 seconds, while a pull request that started from the template and applied its one new migration took 1.9 seconds, with the database ready in 1.0 second.
 - Saving the template restarts the database for about a second. Connections open at that moment are dropped.
 
 ## Without the report
