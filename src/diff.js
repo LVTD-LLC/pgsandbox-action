@@ -4,6 +4,13 @@
 
 const EMPTY = { tables: [], views: [], enums: [], functions: [], extensions: [] };
 
+// Where migration tools record what they applied. A new row there is not news.
+const BOOKKEEPING = new Set([
+  '_sqlx_migrations', 'django_migrations', 'schema_migrations', 'ar_internal_metadata', 'alembic_version',
+  '_prisma_migrations', 'flyway_schema_history', 'knex_migrations', 'knex_migrations_lock',
+  '__diesel_schema_migrations', '__drizzle_migrations', 'goose_db_version', 'schema_version', '__EFMigrationsHistory',
+]);
+
 const qualified = (item) => (item.schema === 'public' ? item.name : `${item.schema}.${item.name}`);
 const byKey = (items, key) => new Map((items || []).map((item) => [key(item), item]));
 const number = (n) => Number(n).toLocaleString('en-US');
@@ -88,7 +95,7 @@ function diff(before, after) {
       for (const item of items.removed) changes.push(`\`${name}\`: dropped ${label} \`${item.name}\``);
       for (const [, item] of items.changed) changes.push(`\`${name}\`: changed ${label} \`${item.name}\` to ${item.definition}`);
     }
-    if (old.rows !== now.rows) {
+    if (old.rows !== now.rows && !BOOKKEEPING.has(now.name)) {
       dataChanges.push(`\`${name}\`: ${number(old.rows)} → ${rowsOf(now.rows)}`);
       if (now.rows < old.rows) {
         warnings.push(`\`${name}\` lost ${rowsOf(old.rows - now.rows)} during the migration (${number(old.rows)} → ${number(now.rows)}).`);
