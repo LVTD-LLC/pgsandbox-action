@@ -1,0 +1,85 @@
+name: PGSandbox database
+description: A fresh PostgreSQL database for this job, started from your main branch's template, with a migration report on every pull request.
+author: LVTD LLC
+branding:
+  icon: database
+  color: orange
+inputs:
+  api-key:
+    description: PGSandbox API key. Store it as a repository secret. When it is empty on a fork or Dependabot pull request the step is skipped.
+    required: false
+  template:
+    description: Template to start from and, on the default branch, to save back to. Defaults to the repository name followed by -main.
+    required: false
+  version:
+    description: PostgreSQL major version (13 to 18) used when the template does not exist yet.
+    required: false
+    default: "17"
+  extensions:
+    description: Comma-separated extensions to create when the template does not exist yet (pgcrypto, uuid-ossp, hstore, citext, pg_trgm, btree_gist).
+    required: false
+  migrate:
+    description: Shell command that applies your migrations. It receives DATABASE_URL and the PG* variables.
+    required: false
+  seed:
+    description: Shell command that inserts synthetic seed data. Runs only when the database started empty, right after migrate.
+    required: false
+  test:
+    description: Shell command that runs your tests. Optional; later steps can use DATABASE_URL as well.
+    required: false
+  working-directory:
+    description: Directory the commands run in.
+    required: false
+  save-template:
+    description: "Save the migrated database as the template: auto (pushes to the default branch), true or false."
+    required: false
+    default: auto
+  fresh:
+    description: Start from an empty database even when the template exists. Combine with save-template to rebuild the template from scratch.
+    required: false
+    default: "false"
+  ttl-minutes:
+    description: Lifetime of the database, 1 to 180 minutes. It deletes itself after this even if the job is cancelled.
+    required: false
+    default: "30"
+  keep-on-failure:
+    description: Leave the database running until it expires when a command or the job fails, so a person or agent can inspect it.
+    required: false
+    default: "true"
+  comment:
+    description: "Post the report as a pull request comment: auto (pull request events), true or false."
+    required: false
+    default: auto
+  github-token:
+    description: Token used for the pull request comment and to read the job result.
+    required: false
+    default: ${{ github.token }}
+  wait-minutes:
+    description: How long to wait for a free database slot before failing.
+    required: false
+    default: "5"
+  api-url:
+    description: PGSandbox address.
+    required: false
+    default: https://pgsandbox.dev
+outputs:
+  skipped:
+    description: "true when no database was started because the API key is not available to this run."
+  id:
+    description: Database id.
+  database-url:
+    description: Connection string, also exported as DATABASE_URL.
+  template:
+    description: Template name used.
+  from-template:
+    description: "true when the database started from the template."
+  changes:
+    description: Number of schema changes the migrate command made.
+  warnings:
+    description: Number of warnings about those changes.
+  report:
+    description: The report as Markdown.
+runs:
+  using: node24
+  main: src/main.js
+  post: src/post.js

@@ -1,0 +1,84 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node --test test/*.test.js
+
+  # The whole path against the live service: start, migrate, save a template,
+  # start from it, report the difference, clean up.
+  live:
+    needs: unit
+    # Secrets are not available to pull requests from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    concurrency:
+      group: live-database # one account, three databases
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the template from version 1 of the example schema
+        id: base
+        uses: ./
+        with:
+          api-key: ${{ secrets.PGSANDBOX_API_KEY }}
+          template: action-ci
+          fresh: true
+          save-template: true
+          comment: false
+          ttl-minutes: 5
+          migrate: psql -v ON_ERROR_STOP=1 -q -f test/example/001_orders.sql
+          seed: psql -v ON_ERROR_STOP=1 -q -f test/example/seed.sql
+          test: test "$(psql -Atc 'select count(*) from orders')" = 500
+      - name: The first run has nothing to compare with
+        env:
+          FROM_TEMPLATE: ${{ steps.base.outputs.from-template }}
+        run: test "$FROM_TEMPLATE" = false
+      - name: Start a copy and apply version 2
+        id: change
+        uses: ./
+        with:
+          api-key: ${{ secrets.PGSANDBOX_API_KEY }}
+          template: action-ci
+          ttl-minutes: 5
+          migrate: psql -v ON_ERROR_STOP=1 -q -f test/example/002_drop_note.sql
+      - name: The copy has the seed rows and the report names the change
+        env:
+          FROM_TEMPLATE: ${{ steps.change.outputs.from-template }}
+          CHANGES: ${{ steps.change.outputs.changes }}
+          WARNINGS: ${{ steps.change.outputs.warnings }}
+          REPORT: ${{ steps.change.outputs.report }}
+        run: |
+          test "$FROM_TEMPLATE" = true
+          test "$(psql -Atc 'select count(*) from orders')" = 500
+          test "$CHANGES" = 3
+          test "$WARNINGS" = 1
+          grep -q 'orders.note. was dropped; the table has 500 rows' <<<"$REPORT"
+          # A test runner can create its own database.
+          psql -qc 'create database scratch'
+      - name: The API key never reaches later steps
+        run: |
+          ! env | grep -q '^INPUT_'
+          ! tr '\0' '\n' < /proc/$(pgrep -f src/tunnel.js | head -1)/environ | grep -qi 'api.key'
